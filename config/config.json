@@ -1,0 +1,23 @@
+{
+  "database": {
+    "url": "postgresql://datamaster:password@localhost/companydb"
+  },
+  "redis": {
+    "url": "redis://localhost:6379/0"
+  },
+  "scraper": {
+    "delay": 1.5,
+    "max_pages": 1000
+  },
+  "ai": {
+    "host": "http://localhost:11434",
+    "model": "qwen3.5:latest",
+    "max_tokens": 4000,
+    "_model_guide": {
+      "mistral": "Best for German text + JSON extraction. 4.1GB. Recommended.",
+      "llama3": "Good general purpose. 4.7GB.",
+      "phi3": "Fastest, lowest RAM. 2.3GB. Use if <8GB RAM.",
+      "llama3.2:3b": "Good quality/speed tradeoff on low RAM. 2GB."
+    }
+  }
+}

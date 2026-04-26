@@ -1,0 +1,17 @@
+{
+  "database": {
+    "url": "sqlite:///./data/companies_local.db"
+  },
+  "redis": {
+    "url": "redis://localhost:6379/0"
+  },
+  "scraper": {
+    "delay": 1.5,
+    "max_pages": 5
+  },
+  "ai": {
+    "host": "http://localhost:11434",
+    "model": "llama3",
+    "max_tokens": 4000
+  }
+}

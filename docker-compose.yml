@@ -1,0 +1,126 @@
+version: '3.9'
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: companydb
+      POSTGRES_USER: datamaster
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datamaster -d companydb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: always
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"
+    # GPU support (uncomment if Hetzner GPU server):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    entrypoint: >
+      sh -c "sleep 10 && ollama pull llama3 && echo 'Model ready'"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    restart: "no"
+
+  api:
+    build: .
+    restart: always
+    command: uvicorn src.api:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://datamaster:${POSTGRES_PASSWORD:-password}@postgres/companydb
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  worker:
+    build: .
+    restart: always
+    command: celery -A src.pipeline worker --loglevel=info --concurrency=4
+    environment:
+      DATABASE_URL: postgresql://datamaster:${POSTGRES_PASSWORD:-password}@postgres/companydb
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
+      SCRAPER_DELAY: "2.0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+
+  beat:
+    build: .
+    restart: always
+    command: celery -A src.pipeline beat --loglevel=info
+    environment:
+      DATABASE_URL: postgresql://datamaster:${POSTGRES_PASSWORD:-password}@postgres/companydb
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - worker
+
+  flower:
+    build: .
+    restart: always
+    command: celery -A src.pipeline flower --port=5555
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+
+volumes:
+  postgres_data:
+  redis_data:
+  ollama_models:
